@@ -1,0 +1,48 @@
+name: Verify
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: test-only-root-password
+          MARIADB_DATABASE: associacao_e2e
+          MARIADB_USER: associacao
+          MARIADB_PASSWORD: test-only-password
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      DATABASE_URL: mysql://associacao:test-only-password@127.0.0.1:3306/associacao_e2e
+      BETTER_AUTH_URL: http://localhost:5174
+      BETTER_AUTH_SECRET: test-only-secret-at-least-thirty-two-characters
+      DATA_ENCRYPTION_KEY: 1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef
+      MAIL_TRANSPORT: local
+      LOCAL_STORAGE_DIR: .local/uploads
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run db:migrate && npm run db:seed
+      - run: npm run check && npm run lint
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=moderate
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: verification-failure
+          path: test-results/
+          retention-days: 7
