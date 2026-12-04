@@ -1,0 +1,7 @@
+node_modules
+.svelte-kit
+build
+.local
+static
+test-results
+package-lock.json
